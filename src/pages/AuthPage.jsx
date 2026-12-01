@@ -4,12 +4,12 @@ import Icon from '../components/Icon.jsx'
 import { LoadingScreen } from '../components/ui.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { firebaseConfigured } from '../services/firebase.js'
-import { DEMO_ACCOUNTS, DEMO_ADMIN_CODE, signIn, signUp } from '../services/authService.js'
+import { DEMO_ACCOUNTS, signIn, signUp } from '../services/authService.js'
 import { homePathFor } from '../lib/helpers.js'
 
 const ROLE_COPY = {
   applicant: { title: 'Applicant', icon: 'user', hint: 'Browse jobs, answer screening questions, and see your score.' },
-  admin: { title: 'Admin', icon: 'shield', hint: 'Post jobs, write screening questions, and review applicants.' },
+  admin: { title: 'Admin', icon: 'shield', hint: 'Restricted to the workspace owner. Post jobs and review applicants.' },
 }
 
 export default function AuthPage() {
@@ -17,7 +17,7 @@ export default function AuthPage() {
   const navigate = useNavigate()
   const [role, setRole] = useState('applicant')
   const [creating, setCreating] = useState(false)
-  const [form, setForm] = useState({ name: '', email: '', password: '', adminCode: '' })
+  const [form, setForm] = useState({ name: '', email: '', password: '' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -28,11 +28,12 @@ export default function AuthPage() {
 
   function chooseRole(nextRole) {
     setRole(nextRole)
+    if (nextRole === 'admin') setCreating(false)
     setError('')
   }
 
   function fillDemo() {
-    const account = DEMO_ACCOUNTS.find((item) => item.role === role)
+    const account = DEMO_ACCOUNTS[0]
     setCreating(false)
     setError('')
     setForm({ ...form, email: account.email, password: account.password })
@@ -45,11 +46,10 @@ export default function AuthPage() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setError('Enter a valid email address.')
     if (form.password.length < 6) return setError('Your password must be at least 6 characters.')
     if (creating && !form.name.trim()) return setError('Please enter your name.')
-    if (creating && role === 'admin' && !firebaseConfigured && !form.adminCode.trim()) return setError('Enter the admin access code.')
     setBusy(true)
     try {
       const profile = creating
-        ? await signUp({ displayName: form.name.trim(), email, password: form.password, role, adminCode: form.adminCode })
+        ? await signUp({ displayName: form.name.trim(), email, password: form.password, role })
         : await signIn(email, form.password, role)
       navigate(homePathFor(profile.role), { replace: true })
     } catch (reason) {
@@ -90,13 +90,12 @@ export default function AuthPage() {
           </div>
           <p className="role-hint">{ROLE_COPY[role].hint}</p>
 
-          {!firebaseConfigured && (
+          {!firebaseConfigured && role === 'applicant' && (
             <div className="demo-notice">
               <span className="demo-dot" />
               <span>
                 <b>Demo mode</b> — data stays in this browser.{' '}
-                <button type="button" className="inline-link" onClick={fillDemo}>Fill the demo {ROLE_COPY[role].title.toLowerCase()} login</button>
-                {role === 'admin' && <> · New admin code: <code>{DEMO_ADMIN_CODE}</code></>}
+                <button type="button" className="inline-link" onClick={fillDemo}>Fill the demo applicant login</button>
               </span>
             </div>
           )}
@@ -105,19 +104,15 @@ export default function AuthPage() {
             {creating && <label>Your name<input name="name" autoComplete="name" value={form.name} onChange={change} placeholder="e.g. Alex Morgan" /></label>}
             <label>Email address<input name="email" type="email" autoComplete="email" value={form.email} onChange={change} placeholder="you@example.com" /></label>
             <label>Password<input name="password" type="password" autoComplete={creating ? 'new-password' : 'current-password'} value={form.password} onChange={change} placeholder="At least 6 characters" /></label>
-            {creating && role === 'admin' && !firebaseConfigured && (
-              <label>Admin access code<input name="adminCode" value={form.adminCode} onChange={change} placeholder="Provided by your team" autoComplete="off" /></label>
-            )}
-            {creating && role === 'admin' && firebaseConfigured && (
-              <p className="role-hint">Admin sign-up only works for emails pre-approved in the Firestore <code>admins</code> collection.</p>
-            )}
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="button button-primary auth-submit" type="submit" disabled={busy}>
               {busy ? 'One moment…' : `${creating ? 'Create' : 'Sign in as'} ${creating ? `${ROLE_COPY[role].title.toLowerCase()} account` : ROLE_COPY[role].title.toLowerCase()}`}
               <Icon name="arrow" size={17} />
             </button>
           </form>
-          <p className="auth-switch">{creating ? 'Already have an account?' : 'New to trackr?'} <button type="button" onClick={() => { setCreating(!creating); setError('') }}>{creating ? 'Sign in' : 'Create an account'}</button></p>
+          {role === 'applicant' && (
+            <p className="auth-switch">{creating ? 'Already have an account?' : 'New to trackr?'} <button type="button" onClick={() => { setCreating(!creating); setError('') }}>{creating ? 'Sign in' : 'Create an account'}</button></p>
+          )}
         </div>
         <div className="auth-mobile-brand"><span className="brand-mark"><Icon name="briefcase" size={18} /></span> trackr<span className="brand-period">.</span></div>
       </section>

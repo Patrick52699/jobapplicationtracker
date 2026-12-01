@@ -9,15 +9,33 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
 import { auth, db, firebaseConfigured } from './firebase.js'
 
-export const DEMO_ADMIN_CODE = 'TRACKR-ADMIN'
+export const ADMIN_EMAIL = 'patrickuwurukun@gmail.com'
+
+// Stored as a SHA-256 hash so the admin password never appears in source control.
+const ADMIN_ACCOUNT = {
+  uid: 'admin-patrick',
+  email: ADMIN_EMAIL,
+  passwordHash: 'd2b99f24cda567fd06ac3bfc605b5cc035db67cc40940943dffa252e06b38ca1',
+  displayName: 'Patrick',
+  role: 'admin',
+}
+
 export const DEMO_ACCOUNTS = [
-  { uid: 'demo-admin', email: 'admin@trackr.dev', password: 'admin123', displayName: 'Jordan Lee', role: 'admin' },
   { uid: 'demo-alex', email: 'alex@trackr.dev', password: 'applicant123', displayName: 'Alex Morgan', role: 'applicant' },
 ]
 
 const SESSION_KEY = 'trackr-demo-session'
 const USERS_KEY = 'trackr-demo-users'
 const listeners = new Set()
+
+export function isAdminEmail(email) {
+  return email.trim().toLowerCase() === ADMIN_EMAIL
+}
+
+async function sha256(text) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
 
 function emit(user) {
   listeners.forEach((listener) => listener(user))
@@ -29,14 +47,20 @@ function toPublicUser(account) {
 
 function readDemoUsers() {
   const stored = localStorage.getItem(USERS_KEY)
-  if (stored) return JSON.parse(stored)
-  localStorage.setItem(USERS_KEY, JSON.stringify(DEMO_ACCOUNTS))
-  return DEMO_ACCOUNTS
+  const users = stored ? JSON.parse(stored) : DEMO_ACCOUNTS
+  const applicants = users.filter((item) => item.role === 'applicant' && !isAdminEmail(item.email))
+  if (applicants.length !== users.length || !stored) localStorage.setItem(USERS_KEY, JSON.stringify(applicants))
+  return applicants
 }
 
 function readDemoSession() {
   const stored = localStorage.getItem(SESSION_KEY)
-  return stored ? JSON.parse(stored) : null
+  const session = stored ? JSON.parse(stored) : null
+  if (session?.role === 'admin' && !isAdminEmail(session.email)) {
+    localStorage.removeItem(SESSION_KEY)
+    return null
+  }
+  return session
 }
 
 function setDemoSession(user) {
@@ -84,15 +108,28 @@ export function subscribeToAuth(onChange, onError) {
 }
 
 export async function signIn(email, password, expectedRole) {
+  if (expectedRole === 'admin' && !isAdminEmail(email)) {
+    throw new Error('That email and password combination is not right.')
+  }
   if (firebaseConfigured) {
     const credential = await signInWithEmailAndPassword(auth, email, password)
     const profile = await loadProfile(credential.user)
+    if (profile.role === 'admin' && !isAdminEmail(profile.email)) profile.role = null
     if (profile.role !== expectedRole) {
       await firebaseSignOut(auth)
       throw profile.role ? roleMismatch(profile.role) : new Error('This account has no role assigned yet.')
     }
     emit(profile)
     return profile
+  }
+  if (isAdminEmail(email)) {
+    if ((await sha256(password)) !== ADMIN_ACCOUNT.passwordHash) {
+      throw new Error('That email and password combination is not right.')
+    }
+    if (expectedRole !== 'admin') throw roleMismatch('admin')
+    const user = toPublicUser(ADMIN_ACCOUNT)
+    setDemoSession(user)
+    return user
   }
   const account = readDemoUsers().find((item) => item.email.toLowerCase() === email.toLowerCase())
   if (!account || account.password !== password) throw new Error('That email and password combination is not right.')
@@ -102,7 +139,9 @@ export async function signIn(email, password, expectedRole) {
   return user
 }
 
-export async function signUp({ displayName, email, password, role, adminCode = '' }) {
+export async function signUp({ displayName, email, password, role }) {
+  if (role !== 'applicant') throw new Error('Admin accounts cannot be created. Only the workspace owner has admin access.')
+  if (isAdminEmail(email)) throw new Error('An account with this email already exists. Sign in instead.')
   if (firebaseConfigured) {
     const credential = await createUserWithEmailAndPassword(auth, email, password)
     try {
@@ -115,9 +154,7 @@ export async function signUp({ displayName, email, password, role, adminCode = '
       })
     } catch (reason) {
       await deleteUser(credential.user).catch(() => {})
-      throw role === 'admin'
-        ? new Error('This email is not approved for admin access. Ask the workspace owner to add it to the admins list.')
-        : reason
+      throw reason
     }
     const profile = await loadProfile(credential.user)
     emit(profile)
@@ -127,7 +164,6 @@ export async function signUp({ displayName, email, password, role, adminCode = '
   if (users.some((item) => item.email.toLowerCase() === email.toLowerCase())) {
     throw new Error('An account with this email already exists. Sign in instead.')
   }
-  if (role === 'admin' && adminCode.trim() !== DEMO_ADMIN_CODE) throw new Error('That admin access code is not valid.')
   const account = { uid: `demo-${Date.now().toString(36)}`, email, password, displayName, role }
   localStorage.setItem(USERS_KEY, JSON.stringify([...users, account]))
   const user = toPublicUser(account)

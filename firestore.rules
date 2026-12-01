@@ -5,14 +5,11 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // The only admin account. Create it in Firebase Authentication with this email.
     function isAdmin() {
       return signedIn()
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
-    }
-
-    // Pre-approve admin emails by creating admins/{lowercase-email} in the console.
-    match /admins/{email} {
-      allow read, write: if false;
+        && request.auth.token.email.lower() == 'patrickuwurukun@gmail.com'
+        && request.auth.token.email_verified == true;
     }
 
     match /users/{userId} {
@@ -21,8 +18,7 @@ service cloud.firestore {
         && request.auth.uid == userId
         && request.resource.data.email == request.auth.token.email.lower()
         && (request.resource.data.role == 'applicant'
-          || (request.resource.data.role == 'admin'
-            && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()))));
+          || (request.resource.data.role == 'admin' && isAdmin()));
       allow update, delete: if false;
     }
 
