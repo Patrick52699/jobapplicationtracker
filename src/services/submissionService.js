@@ -3,33 +3,19 @@ import { db, firebaseConfigured } from './firebase.js'
 
 export const SUBMISSION_STATUSES = ['Submitted', 'Shortlisted', 'Interview', 'Offer', 'Rejected']
 
-const SUBMISSIONS_KEY = 'trackr-demo-submissions'
+const SUBMISSIONS_KEY = 'trackr-submissions'
 const CHANGE_EVENT = 'trackr-submissions-change'
 
-const seedSubmissions = [
-  {
-    id: 'job-frontend_demo-alex',
-    jobId: 'job-frontend',
-    jobTitle: 'Frontend Developer',
-    company: 'Northwind Labs',
-    applicantId: 'demo-alex',
-    applicantName: 'Alex Morgan',
-    applicantEmail: 'alex@trackr.dev',
-    answers: { q1: 1, q2: 1, q3: 0, q4: 1 },
-    coverNote: 'I have two years of React experience and love building accessible products.',
-    status: 'Shortlisted',
-    submittedAtMs: Date.UTC(2026, 10, 24),
-  },
-]
+const seedSubmissions = []
 
-function readDemo() {
+function readLocal() {
   const stored = localStorage.getItem(SUBMISSIONS_KEY)
   if (stored) return JSON.parse(stored)
   localStorage.setItem(SUBMISSIONS_KEY, JSON.stringify(seedSubmissions))
   return seedSubmissions
 }
 
-function writeDemo(items) {
+function writeLocal(items) {
   localStorage.setItem(SUBMISSIONS_KEY, JSON.stringify(items))
   window.dispatchEvent(new Event(CHANGE_EVENT))
 }
@@ -48,7 +34,7 @@ export function subscribeToSubmissions(user, onData, onError) {
     }, onError)
   }
   const sync = () => {
-    const items = readDemo()
+    const items = readLocal()
     onData(user.role === 'admin' ? items : items.filter((item) => item.applicantId === user.uid))
   }
   sync()
@@ -78,9 +64,9 @@ export async function submitApplication(user, job, answers, coverNote) {
     await setDoc(doc(db, 'submissions', id), { ...record, submittedAt: serverTimestamp() })
     return id
   }
-  const items = readDemo()
+  const items = readLocal()
   if (items.some((item) => item.id === id)) throw new Error('You have already applied to this job.')
-  writeDemo([{ ...record, id }, ...items])
+  writeLocal([{ ...record, id }, ...items])
   return id
 }
 
@@ -89,5 +75,5 @@ export async function updateSubmissionStatus(id, status) {
     await updateDoc(doc(db, 'submissions', id), { status, updatedAt: serverTimestamp() })
     return
   }
-  writeDemo(readDemo().map((item) => item.id === id ? { ...item, status } : item))
+  writeLocal(readLocal().map((item) => item.id === id ? { ...item, status } : item))
 }
