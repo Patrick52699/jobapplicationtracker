@@ -1,14 +1,49 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /applications/{applicationId} {
-      allow read: if request.auth != null && resource.data.ownerId == request.auth.uid;
-      allow create: if request.auth != null
-        && request.resource.data.ownerId == request.auth.uid;
-      allow update: if request.auth != null
-        && resource.data.ownerId == request.auth.uid
-        && request.resource.data.ownerId == request.auth.uid;
-      allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // The only admin account. Create it in Firebase Authentication with this email.
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email.lower() == 'patrickuwurukun@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.email == request.auth.token.email.lower()
+        && (request.resource.data.role == 'applicant'
+          || (request.resource.data.role == 'admin' && isAdmin()));
+      allow update, delete: if false;
+    }
+
+    match /jobs/{jobId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Correct answers are only visible to admins and to applicants who already applied.
+    match /jobKeys/{jobId} {
+      allow read: if isAdmin()
+        || (signedIn() && exists(/databases/$(database)/documents/submissions/$(jobId + '_' + request.auth.uid)));
+      allow write: if isAdmin();
+    }
+
+    match /submissions/{submissionId} {
+      allow read: if signedIn() && (resource.data.applicantId == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && submissionId == request.resource.data.jobId + '_' + request.auth.uid
+        && request.resource.data.applicantId == request.auth.uid
+        && request.resource.data.status == 'Submitted'
+        && get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.status == 'open';
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
     }
   }
 }
