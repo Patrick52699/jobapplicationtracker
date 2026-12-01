@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import Icon from './Icon.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
-import { firebaseConfigured } from '../services/firebase.js'
 import { signOut } from '../services/authService.js'
 import { homePathFor, initialsFor } from '../lib/helpers.js'
 
@@ -63,7 +62,7 @@ export default function AppShell() {
         </div>
         <div className="sidebar-bottom">
           <div className="sidebar-avatar">{initialsFor(user)}</div>
-          <div className="sidebar-user"><b>{user.displayName || user.email}</b><span>{roleLabel} · {firebaseConfigured ? 'Firebase' : 'Demo'}</span></div>
+          <div className="sidebar-user"><b>{user.displayName || user.email}</b><span>{roleLabel}</span></div>
           <button className="icon-button logout-button" type="button" onClick={handleSignOut} disabled={signingOut} aria-label="Sign out" title="Sign out"><Icon name="logout" size={18} /></button>
         </div>
       </aside>
@@ -73,7 +72,6 @@ export default function AppShell() {
           <button className="mobile-menu icon-button" type="button" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle navigation" aria-expanded={menuOpen}><span className="menu-lines" /></button>
           <div className="breadcrumb"><span>trackr</span><Icon name="chevron" size={14} /><b>{role === 'admin' ? 'Admin console' : 'Applicant portal'}</b></div>
           <div className="topbar-right">
-            {!firebaseConfigured && <span className="mode-tag"><span className="demo-dot" /> Demo mode</span>}
             <button className="topbar-avatar" type="button" onClick={() => setShowProfile(!showProfile)} aria-label="Account options" aria-expanded={showProfile}>{initialsFor(user)}</button>
             {showProfile && (
               <div className="profile-popover">

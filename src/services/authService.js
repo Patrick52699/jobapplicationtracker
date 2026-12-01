@@ -20,12 +20,8 @@ const ADMIN_ACCOUNT = {
   role: 'admin',
 }
 
-export const DEMO_ACCOUNTS = [
-  { uid: 'demo-alex', email: 'alex@trackr.dev', password: 'applicant123', displayName: 'Alex Morgan', role: 'applicant' },
-]
-
-const SESSION_KEY = 'trackr-demo-session'
-const USERS_KEY = 'trackr-demo-users'
+const SESSION_KEY = 'trackr-session'
+const USERS_KEY = 'trackr-users'
 const listeners = new Set()
 
 export function isAdminEmail(email) {
@@ -45,15 +41,15 @@ function toPublicUser(account) {
   return { uid: account.uid, email: account.email, displayName: account.displayName, role: account.role }
 }
 
-function readDemoUsers() {
+function readLocalUsers() {
   const stored = localStorage.getItem(USERS_KEY)
-  const users = stored ? JSON.parse(stored) : DEMO_ACCOUNTS
+  const users = stored ? JSON.parse(stored) : []
   const applicants = users.filter((item) => item.role === 'applicant' && !isAdminEmail(item.email))
   if (applicants.length !== users.length || !stored) localStorage.setItem(USERS_KEY, JSON.stringify(applicants))
   return applicants
 }
 
-function readDemoSession() {
+function readLocalSession() {
   const stored = localStorage.getItem(SESSION_KEY)
   const session = stored ? JSON.parse(stored) : null
   if (session?.role === 'admin' && !isAdminEmail(session.email)) {
@@ -63,7 +59,7 @@ function readDemoSession() {
   return session
 }
 
-function setDemoSession(user) {
+function setLocalSession(user) {
   if (user) localStorage.setItem(SESSION_KEY, JSON.stringify(user))
   else localStorage.removeItem(SESSION_KEY)
   emit(user)
@@ -99,7 +95,7 @@ export function subscribeToAuth(onChange, onError) {
       }
     }, onError)
   } else {
-    onChange(readDemoSession())
+    onChange(readLocalSession())
   }
   return () => {
     listeners.delete(onChange)
@@ -128,14 +124,14 @@ export async function signIn(email, password, expectedRole) {
     }
     if (expectedRole !== 'admin') throw roleMismatch('admin')
     const user = toPublicUser(ADMIN_ACCOUNT)
-    setDemoSession(user)
+    setLocalSession(user)
     return user
   }
-  const account = readDemoUsers().find((item) => item.email.toLowerCase() === email.toLowerCase())
+  const account = readLocalUsers().find((item) => item.email.toLowerCase() === email.toLowerCase())
   if (!account || account.password !== password) throw new Error('That email and password combination is not right.')
   if (account.role !== expectedRole) throw roleMismatch(account.role)
   const user = toPublicUser(account)
-  setDemoSession(user)
+  setLocalSession(user)
   return user
 }
 
@@ -160,14 +156,14 @@ export async function signUp({ displayName, email, password, role }) {
     emit(profile)
     return profile
   }
-  const users = readDemoUsers()
+  const users = readLocalUsers()
   if (users.some((item) => item.email.toLowerCase() === email.toLowerCase())) {
     throw new Error('An account with this email already exists. Sign in instead.')
   }
-  const account = { uid: `demo-${Date.now().toString(36)}`, email, password, displayName, role }
+  const account = { uid: `user-${Date.now().toString(36)}`, email, password, displayName, role }
   localStorage.setItem(USERS_KEY, JSON.stringify([...users, account]))
   const user = toPublicUser(account)
-  setDemoSession(user)
+  setLocalSession(user)
   return user
 }
 
@@ -176,5 +172,5 @@ export async function signOut() {
     await firebaseSignOut(auth)
     return
   }
-  setDemoSession(null)
+  setLocalSession(null)
 }

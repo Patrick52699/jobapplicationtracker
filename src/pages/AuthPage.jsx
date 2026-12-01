@@ -3,8 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import Icon from '../components/Icon.jsx'
 import { LoadingScreen } from '../components/ui.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
-import { firebaseConfigured } from '../services/firebase.js'
-import { DEMO_ACCOUNTS, signIn, signUp } from '../services/authService.js'
+import { signIn, signUp } from '../services/authService.js'
 import { homePathFor } from '../lib/helpers.js'
 
 const ROLE_COPY = {
@@ -30,13 +29,6 @@ export default function AuthPage() {
     setRole(nextRole)
     if (nextRole === 'admin') setCreating(false)
     setError('')
-  }
-
-  function fillDemo() {
-    const account = DEMO_ACCOUNTS[0]
-    setCreating(false)
-    setError('')
-    setForm({ ...form, email: account.email, password: account.password })
   }
 
   async function handleSubmit(event) {
@@ -89,16 +81,6 @@ export default function AuthPage() {
             ))}
           </div>
           <p className="role-hint">{ROLE_COPY[role].hint}</p>
-
-          {!firebaseConfigured && role === 'applicant' && (
-            <div className="demo-notice">
-              <span className="demo-dot" />
-              <span>
-                <b>Demo mode</b> — data stays in this browser.{' '}
-                <button type="button" className="inline-link" onClick={fillDemo}>Fill the demo applicant login</button>
-              </span>
-            </div>
-          )}
 
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
             {creating && <label>Your name<input name="name" autoComplete="name" value={form.name} onChange={change} placeholder="e.g. Alex Morgan" /></label>}
